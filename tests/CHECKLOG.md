@@ -286,3 +286,16 @@ Unique verification runs; check `$?` discipline. Date: 2026-11-23.
   (26988 -> 78 pts, neg1_1 range exactly [-1,1], float32, all 7 extra dims +
   meta + chm(303,350) + dtm(69,81) in the .npz, all 9 default labels in the
   .json). git clean; local main ahead of origin by the review commit only.
+- 2026-11-26 — autoencoder.ipynb gained ARCH="pointmae" (Point-MAE style:
+  FPS patch grouping into N_POINTS/MAE_GROUP_SIZE patches, random
+  MAE_MASK_RATIO patch masking, transformer encoder/decoder, masked-points-only
+  loss via masked_ae_loss; encode() stays mask-free for the predict notebooks).
+  New knobs MAE_GROUP_SIZE/MASK_RATIO/DIM/DEPTH/DEC_DEPTH/HEADS, stored in the
+  checkpoint under "mae"; predict notebooks' embedded model cell re-synced
+  (byte-identical, nb_diff_models.py OK) and load mae=ckpt.get("mae").
+  Verified under real torch 2.15 CPU, 14/14 exec cases (logs tests/_tmp/logs/):
+  pointmae trains + saves ckpt with mae params, bad group size ->
+  ValueError "MAE_GROUP_SIZE=100 must divide N_POINTS=256", pred + predall
+  load the pointmae ckpt (arch=pointmae) and embed/predict incl. dedicated val
+  dirs; all previous cases unchanged. validator PASSED, nb_lint CLEAN,
+  check.py 0, tests 18/18.
