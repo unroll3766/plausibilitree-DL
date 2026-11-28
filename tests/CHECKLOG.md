@@ -308,3 +308,13 @@ Unique verification runs; check `$?` discipline. Date: 2026-11-23.
   masked-L1 1.12 -> 0.68 over 150 epochs vs pointnet++ full-recon L1
   1.05 -> 0.45 over 30 epochs - not comparable (masked-only loss incl. extra
   dim channels vs full reconstruction); both still descending.
+- 2026-11-26 — AE eval cell now also prints UNMASKED full-recon MSE (all
+  channels + xyz-only) next to the masked metrics, so pointmae is comparable
+  to pointnet/pointnet++ (whose loss covers all points). Probe on a structured
+  synthetic cloud (8 sphere clusters, semantic=cluster id, tests/_tmp/
+  probe_mae.py): pointmae xyz MSE 0.67 -> 0.12 over 400 ep (still descending)
+  vs pointnet++ 0.21 -> 0.005 over 150 ep - pointmae learns, slower per epoch
+  because only ~40% of patches are supervised; the printed masked loss also
+  mixes in EXTRA_DIMS channels. Re-verified: validator PASSED, nb_lint CLEAN,
+  model sync OK, real-torch 14/14 exec cases (logs show "unmasked MSE ... xyz
+  ..." lines), check.py 0, tests 18/18.
