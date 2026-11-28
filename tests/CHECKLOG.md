@@ -299,3 +299,12 @@ Unique verification runs; check `$?` discipline. Date: 2026-11-23.
   load the pointmae ckpt (arch=pointmae) and embed/predict incl. dedicated val
   dirs; all previous cases unchanged. validator PASSED, nb_lint CLEAN,
   check.py 0, tests 18/18.
+- 2026-11-26 — PointMAE decoder-input leak fixed: forward() now feeds the
+  shared mask_token (not the encoder's query output, which still encoded the
+  masked patch's own features) at masked positions; model cell re-synced into
+  both predict notebooks (nb_diff_models OK). Re-verified: validator PASSED
+  (marker dec_in = torch.where), nb_lint CLEAN, real-torch 14/14 exec cases,
+  check.py 0, tests 18/18. Overfit probe (1 sample, N=256, CPU): pointmae
+  masked-L1 1.12 -> 0.68 over 150 epochs vs pointnet++ full-recon L1
+  1.05 -> 0.45 over 30 epochs - not comparable (masked-only loss incl. extra
+  dim channels vs full reconstruction); both still descending.
