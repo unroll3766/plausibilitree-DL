@@ -51,6 +51,7 @@ class PrepConfig:
     limit: Optional[int] = None
     force: bool = False                 # redo plots whose outputs exist
     stop_on_error: bool = False
+    jobs: int = 1                       # worker processes for per-plot work
 
     def validate(self) -> None:
         """Raise ValueError on an invalid combination (incl. the notes'
@@ -87,3 +88,5 @@ class PrepConfig:
                 "it already meets the pad floor")
         if self.limit is not None and self.limit < 1:
             raise ValueError(f"--limit must be >= 1, got {self.limit}")
+        if self.jobs < 1:
+            raise ValueError(f"--jobs must be >= 1, got {self.jobs}")

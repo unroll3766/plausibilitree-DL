@@ -329,6 +329,43 @@ def t_end_to_end_and_resume():
         == "skipped_existing"
 
 
+def t_parallel_jobs():
+    import hashlib
+    root = make_run_dir()
+
+    def digest(out):
+        with open(os.path.join(out, "manifest.json")) as fh:
+            man = json.load(fh)
+        plots = [(p["plot_uid"], p["status"]) for p in man["plots"]]
+        with open(os.path.join(out, "features", "plot_001.npz"), "rb") as fh:
+            h = hashlib.sha256(fh.read()).hexdigest()
+        return plots, man["summary"]["ok"], h
+
+    out1, out2 = os.path.join(TMP, "par1"), os.path.join(TMP, "par2")
+    rc1 = run(root, out1, base_cfg(jobs=2))
+    rc2 = run(root, out2, base_cfg(jobs=2))
+    assert rc1 == 3 and rc2 == 3  # plot_002 fails (no cloud) in both
+    p1, ok1, h1 = digest(out1)
+    p2, ok2, h2 = digest(out2)
+    # same seed + jobs -> identical statuses and byte-identical features
+    assert p1 == p2 and ok1 == ok2 == 1 and h1 == h2
+    # sequential run: same statuses/counts (bytes may differ: different RNG stream)
+    out3 = os.path.join(TMP, "par3")
+    rc3 = run(root, out3, base_cfg(jobs=1))
+    assert rc3 == 3
+    p3, ok3, _ = digest(out3)
+    assert p3 == p1 and ok3 == 1
+    # resume with jobs=2: plot_001 skipped as existing
+    rc4 = run(root, out1, base_cfg(jobs=2))
+    assert rc4 == 3
+    with open(os.path.join(out1, "manifest.json")) as fh:
+        man4 = json.load(fh)
+    assert next(p for p in man4["plots"] if p["plot_uid"] == "plot_001")["status"] \
+        == "skipped_existing"
+    # invalid jobs -> config error (exit 2)
+    assert run(root, os.path.join(TMP, "par4"), base_cfg(jobs=0)) == 2
+
+
 def t_area_normalized_labels_and_chm():
     root = make_run_dir()
     out = os.path.join(TMP, "out2")

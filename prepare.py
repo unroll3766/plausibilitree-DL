@@ -76,6 +76,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="redo plots whose outputs already exist")
     p.add_argument("--stop-on-error", action="store_true",
                    help="abort the batch on the first plot failure (exit 2)")
+    p.add_argument("--jobs", type=int, default=1,
+                   help="worker processes for per-plot work (1 = sequential). With "
+                        "--jobs > 1 each plot gets a child RNG seed derived from "
+                        "--seed in plot order, so output is reproducible for a "
+                        "given --seed/--jobs; bytes can differ between --jobs 1 and > 1")
     return p
 
 
@@ -98,6 +103,7 @@ def main(argv=None) -> int:
         limit=args.limit,
         force=args.force,
         stop_on_error=args.stop_on_error,
+        jobs=args.jobs,
     )
     return run(args.input, args.out, cfg)
 

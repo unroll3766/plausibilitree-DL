@@ -6,17 +6,21 @@ logged and skipped (exit code 3 at the end if any plot failed);
 --stop-on-error aborts on the first failure (exit 2). Completed plots are
 skipped on a re-run unless --force, so batches are resumable. All
 stochastic draws (FPS start point, pad selection/jitter) come from one
-seeded Generator per run.
+seeded Generator per run. With jobs > 1 the run Generator derives one
+child seed per plot (in plot order, before dispatch), so results are
+reproducible for a given (seed, jobs) regardless of scheduling — but the
+per-plot RNG stream differs from the sequential jobs == 1 run.
 """
 
 from __future__ import annotations
 
 import json
+import multiprocessing
 import os
 import sys
 import time
 from dataclasses import asdict
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -114,6 +118,22 @@ def process_plot(plot: Plot, out_dir: str, cfg: PrepConfig,
     return rec
 
 
+def _process_plot_worker(task: Tuple[Plot, str, PrepConfig, int]) -> dict:
+    """Pool worker: process one plot with its own child-seeded Generator.
+    Never raises — the returned record carries status ok/dropped/failed."""
+    plot, out_dir, cfg, child_seed = task
+    rng = np.random.default_rng(child_seed)
+    try:
+        rec = process_plot(plot, out_dir, cfg, rng)
+    except DropPlot as exc:
+        return {"plot_uid": plot.uid, "status": "dropped", "reason": str(exc)}
+    except Exception as exc:  # isolate failures per plot
+        return {"plot_uid": plot.uid, "status": "failed",
+                "error": f"{type(exc).__name__}: {exc}"}
+    rec["status"] = "ok"
+    return rec
+
+
 def run(input_dir: str, out_dir: str, cfg: PrepConfig) -> int:
     """Run the preparation over `input_dir` into `out_dir`. Returns the
     process exit code: 0 ok, 2 aborted (config error or --stop-on-error),
@@ -148,6 +168,28 @@ def run(input_dir: str, out_dir: str, cfg: PrepConfig) -> int:
     n_ok = n_dropped = n_failed = n_skipped = 0
     stopped = False
     t0 = time.time()
+
+    def record(rec: dict) -> bool:
+        """Append a per-plot record to the manifest, update counts, print.
+        Returns True when --stop-on-error should abort the batch."""
+        nonlocal n_ok, n_dropped, n_failed
+        manifest["plots"].append(rec)
+        st = rec["status"]
+        if st == "ok":
+            n_ok += 1
+            print(f"{rec['plot_uid']}: ok ({rec['n_points_in']} -> {rec['n_points_out']} "
+                  f"points, source={rec['source']})")
+        elif st == "dropped":
+            n_dropped += 1
+            print(f"{rec['plot_uid']}: dropped ({rec.get('reason', '')})")
+        elif st == "failed":
+            n_failed += 1
+            _log(f"error: plot {rec['plot_uid']}: {rec.get('error', '')}")
+            print(f"{rec['plot_uid']}: FAILED ({rec.get('error', '')})")
+            return cfg.stop_on_error
+        return False
+
+    pending: List[Plot] = []
     for plot in plots:
         feat = os.path.join(features_dir, f"{plot.uid}.npz")
         lab = os.path.join(labels_dir, f"{plot.uid}.json")
@@ -156,27 +198,33 @@ def run(input_dir: str, out_dir: str, cfg: PrepConfig) -> int:
             n_skipped += 1
             print(f"{plot.uid}: skipped (outputs exist)")
             continue
-        try:
-            rec = process_plot(plot, out_dir, cfg, rng)
-        except DropPlot as exc:
-            rec = {"plot_uid": plot.uid, "status": "dropped", "reason": str(exc)}
-            n_dropped += 1
-            print(f"{plot.uid}: dropped ({exc})")
-        except Exception as exc:  # isolate failures per plot
-            rec = {"plot_uid": plot.uid, "status": "failed", "error": f"{type(exc).__name__}: {exc}"}
-            n_failed += 1
-            _log(f"error: plot {plot.uid}: {type(exc).__name__}: {exc}")
-            print(f"{plot.uid}: FAILED ({type(exc).__name__}: {exc})")
-            manifest["plots"].append(rec)
-            if cfg.stop_on_error:
+        pending.append(plot)
+
+    if cfg.jobs == 1:
+        # sequential: one shared run Generator, exactly as before --jobs existed
+        for plot in pending:
+            try:
+                rec = process_plot(plot, out_dir, cfg, rng)
+                rec["status"] = "ok"
+            except DropPlot as exc:
+                rec = {"plot_uid": plot.uid, "status": "dropped", "reason": str(exc)}
+            except Exception as exc:  # isolate failures per plot
+                rec = {"plot_uid": plot.uid, "status": "failed",
+                       "error": f"{type(exc).__name__}: {exc}"}
+            if record(rec):
                 stopped = True
                 break
-            continue
-        manifest["plots"].append(rec)
-        if rec["status"] == "ok":
-            n_ok += 1
-            print(f"{plot.uid}: ok ({rec['n_points_in']} -> {rec['n_points_out']} points, "
-                  f"source={rec['source']})")
+    else:
+        # parallel: one child seed per plot drawn from the run Generator in
+        # plot order before dispatch, so results do not depend on scheduling
+        tasks = [(plot, out_dir, cfg, int(rng.integers(0, 2**63 - 1)))
+                 for plot in pending]
+        with multiprocessing.Pool(cfg.jobs) as pool:
+            for rec in pool.imap(_process_plot_worker, tasks, chunksize=1):
+                if record(rec):
+                    stopped = True
+                    pool.terminate()
+                    break
 
     manifest["summary"] = {
         "n_plots": len(manifest["plots"]),

@@ -121,6 +121,11 @@ adds facts specific to this repository.
   `conda run -n ssf python tests/run_all.py`
 - Run the prep: `conda run -n ssf python prepare.py <run_dir> -o <out_dir> [flags]`
   (see `prepare.py --help`).
+- `--jobs N` parallelizes per-plot work across N worker processes (default 1 =
+  sequential, byte-identical to pre-`--jobs` behavior). With N > 1 each plot gets
+  a child RNG seed derived from `--seed` in plot order before dispatch, so output
+  is reproducible for a given (seed, jobs) regardless of scheduling; per-plot
+  bytes can differ between `--jobs 1` and `--jobs > 1` (different RNG stream).
 
 ## Conventions
 - Units: metres in the local plot frame unless the plot is georeferenced
