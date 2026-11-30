@@ -1,0 +1,14 @@
+{
+  "ARCH": "pointnet",
+  "EXTRA_DIMS": [],
+  "N_POINTS": 128,
+  "LATENT_DIM": 32,
+  "LOSS": "mse",
+  "OUTPUT_RANGE": "neg1_1",
+  "BATCH_SIZE": 4,
+  "EPOCHS": 3,
+  "LR": 0.001,
+  "DROPOUT": 0.3,
+  "PATIENCE": null,
+  "SEED": 42
+}

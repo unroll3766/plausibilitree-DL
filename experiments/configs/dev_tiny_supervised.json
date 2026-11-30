@@ -1,0 +1,12 @@
+{
+  "LABEL_KEY": "NUM_TREES",
+  "EXTRA_DIMS": [],
+  "N_POINTS": 128,
+  "BATCH_SIZE": 4,
+  "EPOCHS": 3,
+  "LR": 0.001,
+  "DROPOUT": 0.3,
+  "STANDARDIZE_LABELS": true,
+  "PATIENCE": null,
+  "SEED": 42
+}

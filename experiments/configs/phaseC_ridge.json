@@ -1,0 +1,6 @@
+{
+  "_comment": "Phase C (Q2): non-DL floors, handcrafted features + closed-form ridge. variants: xyz = point count + xyz stats only (fair floor vs xyz-only DL models); nonid = also height_above_ground/semantic_code/classification stats + semantic histogram. *_id dims are never used (identifiers, not signal).",
+  "lambdas": [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0],
+  "labels": "all",
+  "variants": ["xyz", "nonid"]
+}

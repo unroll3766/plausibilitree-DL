@@ -1,0 +1,40 @@
+{
+  "_comment": "Phase A (Q1): encoder screening on a subset split. OUTPUT_RANGE must match prepare.py --normalize. chamfer at N_POINTS=512 is O(N^2) per sample - keep only if the box has RAM for it.",
+  "defaults": {
+    "EXTRA_DIMS": [],
+    "N_POINTS": 512,
+    "LATENT_DIM": 128,
+    "LOSS": "mse",
+    "OUTPUT_RANGE": "neg1_1",
+    "BATCH_SIZE": 16,
+    "EPOCHS": 40,
+    "LR": 0.001,
+    "DROPOUT": 0.3,
+    "PATIENCE": 10,
+    "MIN_DELTA": 0.0,
+    "SEED": 42,
+    "SA_POINTS": [256, 64],
+    "SA_RADII": [0.2, 0.4],
+    "SA_NSAMPLE": 32,
+    "MAE_GROUP_SIZE": 32,
+    "MAE_MASK_RATIO": 0.6,
+    "MAE_DIM": 384,
+    "MAE_DEPTH": 6,
+    "MAE_DEC_DEPTH": 2,
+    "MAE_HEADS": 6
+  },
+  "runs": [
+    {"ARCH": "pointnet"},
+    {"ARCH": "pointnet", "LATENT_DIM": 256},
+    {"ARCH": "pointnet", "LOSS": "l1"},
+    {"ARCH": "pointnet", "LR": 0.0003, "DROPOUT": 0.5},
+    {"ARCH": "pointnet++"},
+    {"ARCH": "pointnet++", "SA_RADII": [0.3, 0.6]},
+    {"ARCH": "pointnet++", "SA_RADII": [0.1, 0.2], "SA_NSAMPLE": 64},
+    {"ARCH": "pointmae"},
+    {"ARCH": "pointmae", "MAE_MASK_RATIO": 0.4},
+    {"ARCH": "pointmae", "MAE_MASK_RATIO": 0.75},
+    {"ARCH": "pointmae", "MAE_DIM": 256, "MAE_DEPTH": 4, "MAE_MASK_RATIO": 0.6},
+    {"ARCH": "pointmae", "MAE_GROUP_SIZE": 16}
+  ]
+}
