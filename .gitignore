@@ -7,12 +7,5 @@ scratch/
 # default outputs of the README quick start / notebooks at the repo root
 dl_dataset/
 checkpoints/
-# experiments/ runtime outputs (code + configs/ are tracked)
-experiments/artifacts/
-experiments/embeddings/
-experiments/work/
-experiments/splits/
-experiments/data/
-experiments/ledger.jsonl
-experiments/dl_dataset
-experiments/checkpoints/
+# local experiment harness outputs (experiments/ itself is untracked)
+experiments/

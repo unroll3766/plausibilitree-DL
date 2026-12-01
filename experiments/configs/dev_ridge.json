@@ -1,5 +1,0 @@
-{
-  "lambdas": [0.001, 0.1, 1.0, 10.0, 100.0],
-  "labels": ["NUM_TREES", "VOL_TREES"],
-  "variants": ["xyz", "nonid"]
-}
