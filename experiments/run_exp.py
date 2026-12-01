@@ -210,10 +210,12 @@ def build_head(latent_dim: int, hidden: int, dropout: float) -> Any:
 
 
 def probe(embed_run: str, split_dir: Path, heads: list[dict[str, Any]],
-          labels: list[str], ledger: ec.Ledger) -> None:
+          labels: list[str] | str, ledger: ec.Ledger) -> None:
     import torch
     from torch.utils.data import DataLoader, TensorDataset
 
+    if isinstance(labels, str):
+        labels = [labels]  # grids may say "labels": "all" instead of ["all"]
     split = ec.load_split(split_dir)
     split_id = split["split_id"]
     z = np.load(ec.EMBEDDINGS / f"{embed_run}.npz")
@@ -364,8 +366,10 @@ def plot_features(npz_path: Path, variant: str = "nonid") -> np.ndarray:
         return np.concatenate(cols)
 
 
-def ridge_run(split_dir: Path, lambdas: list[float], labels: list[str],
+def ridge_run(split_dir: Path, lambdas: list[float], labels: list[str] | str,
               variants: list[str], ledger: ec.Ledger) -> None:
+    if isinstance(labels, str):
+        labels = [labels]  # grids may say "labels": "all" instead of ["all"]
     split = ec.load_split(split_dir)
     split_id = split["split_id"]
     for variant in variants:
