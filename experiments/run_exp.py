@@ -16,6 +16,8 @@ Phases (each resumable; a finished run_id is skipped on re-run):
   probe       MLP probe heads on cached embeddings, per label (Q1 + Q2 cheap part)
   supervised  end-to-end supervised regression via train_pointnet.ipynb (Q2)
   ridge       non-DL floor: handcrafted plot features + closed-form ridge (Q2)
+  rank        embed + probe every ok train_ae run of a split, then print the
+              encoder ranking (Q1 selection metric: probe val R2 per label)
   status      summarize the ledger
 
 Grid mode: --grid configs/x.json --shard i/n runs a list of configs; shards
@@ -418,6 +420,61 @@ def _ridge_variant(split_dir: Path, split_id: str, variant: str,
 
 
 # ---------------------------------------------------------------------------
+# rank: embed + probe all finished encoders of a split, print the ranking
+# ---------------------------------------------------------------------------
+
+def rank(split_dir: Path, probe_grid_path: Path, ledger: ec.Ledger) -> None:
+    split = ec.load_split(split_dir)
+    split_id = split["split_id"]
+    ae_rows = [r for r in ledger.rows()
+               if r.get("phase") == "train_ae" and r.get("status") == "ok"
+               and r.get("split_id") == split_id]
+    if not ae_rows:
+        raise SystemExit(f"no ok train_ae runs for split {split_id} in the ledger")
+    grid = json.loads(probe_grid_path.read_text(encoding="utf-8"))
+    heads = grid["heads"]
+    labels = grid.get("labels", ["all"])
+    for row in ae_rows:
+        rid = row["run_id"]
+        embed(rid, split_dir, ledger)
+        probe(rid, split_dir, heads, labels, ledger)
+
+    rows = ledger.rows()
+    probes = [r for r in rows if r.get("phase") == "probe" and r.get("status") == "ok"]
+    print(f"\n== encoder ranking, split {split_id} "
+          f"(selection = best-head probe val R2 per label) ==")
+    table = []
+    for row in ae_rows:
+        rid = row["run_id"]
+        cfg = row["config"]
+        per_label: dict[str, float] = {}
+        for p in probes:
+            if p["config"].get("embed_run") != rid:
+                continue
+            lab = p["metrics"]["label"]
+            r2 = p["metrics"].get("val_r2")
+            if r2 is not None and (lab not in per_label or r2 > per_label[lab]):
+                per_label[lab] = r2
+        mean_r2 = float(np.mean(list(per_label.values()))) if per_label else float("nan")
+        table.append((mean_r2, rid, cfg, row, per_label))
+    for mean_r2, rid, cfg, row, per_label in sorted(table, reverse=True,
+                                                    key=lambda t: t[0]):
+        labs = "  ".join(f"{k}={v:.4f}" for k, v in sorted(per_label.items()))
+        print(f"{rid}  {cfg.get('ARCH', '?'):10s} meanR2={mean_r2:.4f}  "
+              f"val_loss={row['metrics'].get('val_loss')}  wall={row['wall_seconds']}s")
+        print(f"    {labs}")
+    labels_all = sorted({p["metrics"]["label"] for p in probes})
+    print("\n== per-label best encoder ==")
+    for lab in labels_all:
+        cand = [(p["metrics"]["val_r2"], p["config"]["embed_run"]) for p in probes
+                if p["metrics"].get("label") == lab
+                and p["metrics"].get("val_r2") is not None]
+        if cand:
+            best_r2, best_rid = max(cand)
+            print(f"  {lab}: best val R2={best_r2:.4f}  (encoder {best_rid})")
+
+
+# ---------------------------------------------------------------------------
 # grid expansion + CLI
 # ---------------------------------------------------------------------------
 
@@ -473,6 +530,12 @@ def main() -> int:
     p.add_argument("--grid", required=True, type=Path,
                    help='{"lambdas": [...], "labels": "all" | [...], '
                         '"variants": ["xyz", "nonid"]}')
+
+    p = sub.add_parser("rank")
+    p.add_argument("--split", required=True, type=Path)
+    p.add_argument("--probe-grid", type=Path,
+                   default=ec.CONFIGS / "phaseC_probe_heads.json",
+                   help="probe head grid used to rank encoders")
 
     sub.add_parser("status")
 
@@ -539,6 +602,10 @@ def main() -> int:
         grid = json.loads(args.grid.read_text())
         ridge_run(Path(args.split), grid["lambdas"], grid.get("labels", ["all"]),
                   grid.get("variants", ["nonid"]), ledger)
+        return 0
+
+    if args.cmd == "rank":
+        rank(Path(args.split), Path(args.probe_grid), ledger)
         return 0
 
     return 2
